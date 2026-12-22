@@ -19,3 +19,11 @@ await build({
   format: "esm",
   define: { "process.env.NODE_ENV": '"production"' },
 });
+copyFileSync(
+  "node_modules/@zxing/library/umd/index.min.js",
+  "dist/ocr/zxing.js",
+);
+copyFileSync(
+  "node_modules/@zxing/library/LICENSE",
+  "dist/ocr/zxing-license.txt",
+);

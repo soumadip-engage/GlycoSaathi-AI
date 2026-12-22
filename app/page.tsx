@@ -3,7 +3,17 @@ import { translate } from "./labels";
 import { api, Login, Team } from "./Sharing";
 import { Kitchen, Portion } from "./Kitchen";
 import { Labs, MedReview, Patterns, ocr } from "./Review";
-import { QRCodeSVG } from "qrcode.react";
+import {
+  Contact,
+  People,
+  Patient,
+  Personal,
+  HealthCard,
+  Face,
+  Scanner,
+  Help,
+} from "./Care";
+import { notices, directory, expiration, calendarAge } from "../lib/family.mjs";
 import { useEffect, useRef, useState } from "react";
 import {
   LayoutDashboard,
@@ -225,6 +235,7 @@ export default function Page() {
     [answer, reply] = useState(""),
     [tick, update] = useState(""),
     [busy, wait] = useState(false);
+  const [person, choosePerson] = useState<any>(null);
   const version = useRef(0),
     pending = useRef(Promise.resolve()),
     conflict = useRef(false);
@@ -337,9 +348,33 @@ export default function Page() {
     if (!s) return;
     for (const m of s.meds) {
       const key = day() + m.id;
-      if (m.time === now().slice(11) && !s.log[key] && !sessionStorage[key]) {
-        sessionStorage[key] = "1";
+      const mins =
+        (Date.parse(now() + "Z") - Date.parse(day() + "T" + m.time + "Z")) /
+        60000;
+      const token = account.current + key + (mins >= 30 ? "followup" : "first");
+      if (
+        (mins === 0 || mins === 30) &&
+        !s.log[key] &&
+        !sessionStorage[token]
+      ) {
+        sessionStorage[token] = "1";
         tell("Scheduled reminder · " + m.name);
+        if (s.profile.easy && window.speechSynthesis) {
+          const u = new SpeechSynthesisUtterance(
+            s.profile.language === "বাংলা"
+              ? "ওষুধের সময় দেখুন"
+              : s.profile.language === "हिन्दी"
+                ? "दवा का समय देखें"
+                : "Check your medicine schedule",
+          );
+          u.lang =
+            s.profile.language === "বাংলা"
+              ? "bn-IN"
+              : s.profile.language === "हिन्दी"
+                ? "hi-IN"
+                : "en-IN";
+          speechSynthesis.speak(u);
+        }
         if ("Notification" in window && Notification.permission === "granted")
           try {
             new Notification("GlycoSaathi • Check your medicine schedule");
@@ -371,7 +406,20 @@ export default function Page() {
     rows = readings.filter((r) => filter === "All" || r.context === filter),
     latest = rows[0];
   const l = (key: string) => translate(p.language, key);
+  const contacts = directory(p);
+  function editPerson(c: any) {
+    choosePerson(c);
+    open(c ? "Edit contact" : "Add contact");
+  }
+  function storeContacts(list: any[]) {
+    if (list.length > 16) return tell("Limit of 16 contacts");
+    save(
+      { profile: { ...p, contacts: list, contact: "", phone: "" } },
+      "Contacts updated",
+    );
+  }
   const alerts = [
+    ...notices(s, now()).map((a: any) => a.message),
     ...due.map(
       (m) =>
         m.name +
@@ -407,6 +455,8 @@ export default function Page() {
         60,
       ),
     };
+    if (JSON.stringify(next).length > 1150000)
+      return tell("Diary full. Remove a photo or document.");
     if (conflict.current) {
       tell("Resolve the save conflict first");
       return;
@@ -463,6 +513,8 @@ export default function Page() {
   function dose(m: any) {
     const key = today + m.id,
       undo = s.log[key];
+    if (!undo && m.expiry && m.expiry < today)
+      return tell("Expired stock. Check the pack with your pharmacist.");
     if (!undo && m.count < m.units) {
       tell("Check your inventory and record the refill first");
       return;
@@ -817,6 +869,30 @@ export default function Page() {
   function submit(e: any) {
     e.preventDefault();
     const a: any = Object.fromEntries(new FormData(e.currentTarget));
+    if (modal === "Add contact" || modal === "Edit contact") {
+      const existing = modal === "Edit contact" ? person : null;
+      const entry = {
+        ...a,
+        id: existing?.id || crypto.randomUUID(),
+        topics: new FormData(e.currentTarget).getAll("topics"),
+      };
+      if (
+        a.link &&
+        contacts.some((v: any) => v.id !== entry.id && v.link === a.link)
+      )
+        return tell("Account already linked to a contact");
+      storeContacts([...contacts.filter((v: any) => v.id !== entry.id), entry]);
+      return;
+    }
+    if (modal === "Profile") {
+      if (a.dob) {
+        const age = calendarAge(a.dob, today);
+        if (age < 18 || age > 120) return tell("Use an adult demo profile");
+        a.age = String(age);
+      }
+      if (a.lower && a.upper && +a.lower >= +a.upper)
+        return tell("Check the order of the range");
+    }
     if (modal === "Daily check-in")
       save({ lifestyle: { ...s.lifestyle, [today]: a } }, "Check-in saved");
     if (modal === "Log glucose") {
@@ -829,37 +905,51 @@ export default function Page() {
       );
       by("All");
     }
-    if (
-      modal === "Add medicine" &&
-      meds.some(
-        (m) =>
-          m.name.trim().toLowerCase() === a.name.trim().toLowerCase() &&
-          m.time === a.time,
+    if (modal === "Edit medicine" || modal === "Add medicine") {
+      const existing = modal === "Edit medicine" ? meds[idx] : null;
+      if (
+        !a.name.trim() ||
+        meds.some(
+          (m) =>
+            m.id !== existing?.id &&
+            m.name.trim().toLowerCase() === a.name.trim().toLowerCase() &&
+            m.time === a.time,
+        )
       )
-    )
-      return tell("This schedule already exists");
-    if (modal === "Add medicine")
+        return tell("Enter a unique medicine and time");
+      if (existing && s.log[today + existing.id] && +a.units !== existing.units)
+        return tell("Cannot edit quantity after confirmation today");
+      const item = {
+        ...existing,
+        ...a,
+        id: existing?.id || crypto.randomUUID(),
+        start: existing?.start || today,
+        units: +a.units,
+        count: +a.count,
+        status: existing?.status || "",
+      };
       save(
         {
-          meds: [
-            ...s.meds,
-            {
-              ...a,
-              id: crypto.randomUUID(),
-              start: today,
-              units: +a.units,
-              count: +a.count,
-              status: "",
-            },
-          ],
+          meds: existing
+            ? meds.map((m) => (m.id === existing.id ? item : m))
+            : [...s.meds, item],
         },
-        "Schedule added",
+        "Medicine saved",
       );
+    }
     if (modal === "Record refill")
       save(
         {
           meds: meds.map((m: any, i: number) =>
-            i === idx ? { ...m, count: m.count + +a.qty, status: "" } : m,
+            i === idx
+              ? {
+                  ...m,
+                  count: m.count + +a.qty,
+                  expiry: a.expiry,
+                  batch: a.batch,
+                  status: "",
+                }
+              : m,
           ),
           refills: [
             { name: meds[idx].name, qty: +a.qty, date: today, price: +a.price },
@@ -960,7 +1050,10 @@ export default function Page() {
     </button>
   );
   return (
-    <div lang={locale} className={large ? "large" : ""}>
+    <div
+      lang={locale}
+      className={(large || p.easy ? "large " : "") + (p.easy ? "senior" : "")}
+    >
       <aside className={menu ? "show" : ""}>
         <div className="brand">
           <img src="/favicon.svg" />
@@ -1029,6 +1122,12 @@ export default function Page() {
             <option value="हिन्दी">हिन्दी</option>
           </select>
           <button
+            className="sos headSOS"
+            onClick={() => open("Emergency help")}
+          >
+            SOS
+          </button>
+          <button
             className="bell"
             aria-label="Notifications"
             onClick={() => open("Notifications")}
@@ -1093,10 +1192,11 @@ export default function Page() {
                 <div>
                   {logBtn}
                   <button onClick={() => open("Quick log")}>
-                    Quick log <ChevronDown />
+                    {l("Quick log")} <ChevronDown />
                   </button>
                 </div>
               </div>
+              <Patient {...{ s, open, navTo, meds, dose, save, tell }} />
               <div className="grid">
                 {chart}
                 {schedule}
@@ -1213,9 +1313,17 @@ export default function Page() {
                 <section key={m.id}>
                   <div className="line">
                     <h2>
-                      <Pill />
+                      <Face data={m} medicine />
                       {m.name}
                     </h2>
+                    <button
+                      onClick={() => {
+                        pick(i);
+                        open("Edit medicine");
+                      }}
+                    >
+                      Edit pack
+                    </button>
                     <button
                       aria-label="Remove schedule"
                       onClick={() =>
@@ -1233,6 +1341,14 @@ export default function Page() {
                     {format(m.time)} · {m.units} tablet(s) daily · {m.count} in
                     stock · about {Math.floor(m.count / m.units)} days left
                   </p>
+                  <small>
+                    {m.batch && "Batch " + m.batch + " · "}
+                    {m.barcode && "Code " + m.barcode + " · "}
+                    {m.expiry && "Expiry " + m.expiry}
+                  </small>
+                  {expiration(m, today) && (
+                    <div className="warning">{expiration(m, today)}</div>
+                  )}
                   <div className="tabs">
                     <button className="primary" onClick={() => dose(m)}>
                       {s.log[today + m.id]
@@ -1315,6 +1431,7 @@ export default function Page() {
           )}
           {page === 4 && (
             <>
+              <People p={p} edit={editPerson} />
               <Team tell={tell} scope={scope} />
               <section>
                 <h2>
@@ -1565,7 +1682,10 @@ export default function Page() {
           {page === 9 && (
             <>
               <section>
-                <h2>{p.name}</h2>
+                <h2>
+                  <Face data={p} />
+                  {p.name}
+                </h2>
                 <p>
                   {p.age} · {p.city} · {p.type} · {p.language}
                 </p>
@@ -1579,8 +1699,48 @@ export default function Page() {
                   <button onClick={() => enlarge(!large)}>
                     Toggle large text
                   </button>
+                  <button
+                    onClick={() =>
+                      save({ profile: { ...p, easy: !p.easy } }, "View changed")
+                    }
+                  >
+                    {p.easy ? "Standard view" : "Senior mode"}
+                  </button>
                 </div>
+                <details>
+                  <summary>Personal and medical history</summary>
+                  {Object.entries({
+                    Birth: p.dob,
+                    Gender: p.gender,
+                    Blood: p.blood,
+                    Height: p.height,
+                    Weight: p.weight,
+                    Phone: p.mobile,
+                    Email: p.email,
+                    Address: [p.address, p.district, p.state, p.pin]
+                      .filter(Boolean)
+                      .join(", "),
+                    Diagnosed: p.diagnosed,
+                    Conditions: p.conditions,
+                    "Medicine allergies": p.allergies,
+                    "Food allergies": p.foodAllergy,
+                    Surgeries: p.surgery,
+                    History: p.history,
+                    Doctor: p.doctor,
+                    Hospital: p.hospital,
+                    Plan: p.plan,
+                    Medicines: meds.map((m) => m.name).join(", "),
+                  }).map(([k, v]) =>
+                    v ? (
+                      <p key={k}>
+                        <b>{k}</b> · {String(v)}
+                      </p>
+                    ) : null,
+                  )}
+                </details>
+                <HealthCard p={p} meds={meds} />
               </section>
+              <People p={p} edit={editPerson} />
               <section>
                 <h2>Demo workspace</h2>
                 <p>
@@ -1651,7 +1811,24 @@ export default function Page() {
                 <X />
               </button>
             </div>
-            <form onSubmit={submit}>
+            <form key={modal} onSubmit={submit}>
+              {(modal === "Add contact" || modal === "Edit contact") && (
+                <Contact
+                  field={field}
+                  select={select}
+                  c={modal === "Add contact" ? {} : person}
+                  remove={() => {
+                    if (
+                      confirm(
+                        "Remove this contact? Any account access must be revoked separately in Care circle.",
+                      )
+                    )
+                      storeContacts(
+                        contacts.filter((v: any) => v.id !== person.id),
+                      );
+                  }}
+                />
+              )}
               {modal === "Welcome" && (
                 <>
                   <p>
@@ -1766,28 +1943,11 @@ export default function Page() {
                   </button>
                 </>
               )}
-              {modal === "Add medicine" && (
-                <>
-                  {field("Name and strength", "name", "", "text", {
-                    required: true,
-                  })}
-                  {field("Daily time (IST)", "time", "08:00", "time", {
-                    required: true,
-                  })}
-                  {field(
-                    "Tablets per day as prescribed",
-                    "units",
-                    1,
-                    "number",
-                    { required: true, min: 1, max: 100 },
-                  )}
-                  {field("Tablets in stock", "count", 0, "number", {
-                    required: true,
-                    min: 0,
-                    max: 10000,
-                  })}
-                  {saveBtn}
-                </>
+              {(modal === "Add medicine" || modal === "Edit medicine") && (
+                <Scanner
+                  m={modal === "Add medicine" ? {} : meds[idx]}
+                  {...{ meds, field, wait, busy }}
+                />
               )}
               {modal === "Record refill" && (
                 <>
@@ -1796,6 +1956,12 @@ export default function Page() {
                     max: 10000,
                     required: true,
                   })}
+                  {field("New batch", "batch")}
+                  {field("New expiry", "expiry", "", "date", { min: today })}
+                  <small>
+                    Record a new batch after using the previous one. This
+                    replaces the tracked batch and expiry.
+                  </small>
                   {field("Refill cost (₹)", "price", 0, "number", {
                     min: 0,
                     step: 0.01,
@@ -1823,10 +1989,7 @@ export default function Page() {
                     Object.keys(tr),
                     p.language,
                   )}
-                  {field("Caregiver", "contact", p.contact)}
-                  {field("Contact phone", "phone", p.phone, "tel", {
-                    pattern: "[+]?[0-9]{7,15}",
-                  })}
+                  <Personal {...{ p, field, select }} />
                   {field(
                     "Refill lead time (days)",
                     "threshold",
@@ -1923,83 +2086,7 @@ export default function Page() {
                   </button>
                 </>
               )}
-              {modal === "Emergency help" && (
-                <>
-                  <a href="tel:112">Call 112 in India</a>
-                  <details>
-                    <summary>Show emergency QR card</summary>
-                    <p>
-                      Anyone scanning can read this fictional profile. No cloud
-                      lookup.
-                    </p>
-                    <QRCodeSVG
-                      value={[
-                        p.name,
-                        p.type,
-                        "Contact: " + p.contact + " " + p.phone,
-                        "Food exclusions: " + p.exclude,
-                        "Medicines: " + meds.map((m) => m.name).join(", "),
-                      ]
-                        .join(" | ")
-                        .slice(0, 520)}
-                      size={220}
-                      marginSize={3}
-                    />
-                  </details>
-                  <a
-                    href="https://www.google.com/maps/search/hospital+near+me/"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Find hospitals on Maps
-                  </a>
-                  <a
-                    href="https://www.google.com/maps/search/pharmacy+near+me/"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Find pharmacies on Maps
-                  </a>
-                  {p.phone && (
-                    <a href={"tel:" + p.phone}>Call {p.contact || "contact"}</a>
-                  )}
-                  <small>
-                    Only your device can complete a call. Location is shared
-                    only through your chosen messaging app.
-                  </small>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigator.geolocation
-                        ? navigator.geolocation.getCurrentPosition(
-                            async (a) => {
-                              const text =
-                                "Please check on me. https://maps.google.com/?q=" +
-                                a.coords.latitude +
-                                "," +
-                                a.coords.longitude;
-                              try {
-                                if (navigator.share)
-                                  await navigator.share({ text });
-                                else {
-                                  await navigator.clipboard.writeText(text);
-                                  tell(
-                                    "Copied location message. Paste it into your chat.",
-                                  );
-                                }
-                              } catch {
-                                tell("No message sent");
-                              }
-                            },
-                            () => tell("Location unavailable"),
-                          )
-                        : tell("Location unavailable")
-                    }
-                  >
-                    Share current location
-                  </button>
-                </>
-              )}
+              {modal === "Emergency help" && <Help {...{ s, save, tell }} />}
               {modal === "Add document" && (
                 <>
                   {field("Title", "name", "", "text", { required: true })}

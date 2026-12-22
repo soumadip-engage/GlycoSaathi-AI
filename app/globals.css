@@ -1123,3 +1123,227 @@ button.warning svg:last-child {
     flex-shrink: 0;
   }
 }
+.patient {
+  padding: 16px 22px;
+  display: grid;
+  gap: 14px;
+}
+.portrait {
+  width: 54px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 50%;
+  flex: none;
+}
+.portrait.pack {
+  border-radius: 14px;
+}
+.identity {
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 1.1rem;
+  color: #16493f;
+}
+.identity small,
+.vitals small {
+  font-weight: 400;
+  margin-top: 3px;
+}
+.sos,
+.call {
+  border-radius: 12px;
+  padding: 10px 14px;
+  min-height: 42px;
+  text-decoration: none;
+  font-weight: 700;
+}
+.sos,
+.sos:hover {
+  background: #a32a32;
+  color: white;
+  border: none;
+}
+.call {
+  background: #e5f6ef;
+  color: #095444;
+}
+.vitals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: 1px solid #ddebe6;
+  padding: 6px 0;
+}
+.vitals button {
+  justify-content: flex-start;
+  text-align: left;
+  color: #163f36;
+  gap: 11px;
+  border: none;
+  overflow-wrap: anywhere;
+}
+.vitals button svg {
+  color: #10715f;
+}
+.vitals button + button {
+  border-left: 1px solid #e5eeeb;
+  border-radius: 0;
+}
+.checkrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+.checkrow input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: #076958;
+}
+.health svg {
+  height: auto;
+  width: min(255px, 100%);
+  margin: 12px auto;
+  display: block;
+}
+.headSOS {
+  font-size: 0.88rem;
+}
+.senior {
+  font-size: 19px;
+  --green: #00483d;
+  --muted: #273e36;
+}
+.senior button,
+.senior a,
+.senior select,
+.senior input {
+  font-size: 1.15rem;
+  min-height: 54px;
+  border: 2px solid currentColor;
+}
+.senior .patient {
+  padding: 23px;
+  border: 2px solid #154a40;
+}
+.senior .hero {
+  background: #ecf7f1;
+}
+.senior .grid {
+  grid-template-columns: 100%;
+}
+.senior .grid > section:last-child {
+  display: none;
+}
+.senior .portrait {
+  width: 78px;
+  height: 78px;
+}
+.senior .demo {
+  display: none;
+}
+.senior .item strong {
+  font-size: 1.2rem;
+}
+.senior .tabs {
+  gap: 13px;
+}
+.senior .vitals {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.senior .vitals button {
+  border-radius: 10px;
+  border: 2px solid #175849;
+}
+aside {
+  z-index: 6;
+}
+.overlay {
+  z-index: 20;
+}
+[role="status"] {
+  z-index: 30;
+}
+.overlay section {
+  width: min(535px, 100%);
+}
+.overlay label {
+  min-width: 0;
+}
+.overlay input,
+.overlay select {
+  max-width: 100%;
+}
+@media (max-width: 990px) {
+  .patient {
+    padding: 15px;
+  }
+  .vitals {
+    grid-template-columns: 1fr 1fr;
+  }
+  .vitals button {
+    padding: 8px;
+  }
+  .vitals button + button {
+    border: none;
+  }
+  header .demo {
+    display: none;
+  }
+  .senior header b {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .patient .tabs,
+  .patient .identity {
+    width: 100%;
+  }
+  .patient .tabs button {
+    flex-grow: 1;
+    font-size: 0.88rem;
+    padding: 9px;
+  }
+  .senior .patient .tabs button {
+    font-size: 1.08rem;
+  }
+  .senior .vitals {
+    grid-template-columns: 1fr;
+  }
+  .headSOS {
+    padding: 8px;
+  }
+  .senior header button {
+    padding: 6px;
+  }
+  .vitals button {
+    font-size: 0.9rem;
+  }
+  .vitals svg {
+    display: none;
+  }
+  .vitals small {
+    font-size: 0.78rem;
+  }
+  header .bell {
+    margin: 0;
+  }
+  .senior .patient {
+    padding: 12px;
+  }
+  .senior .line {
+    flex-wrap: wrap;
+  }
+  .senior .item button {
+    width: 100%;
+  }
+  header b {
+    display: none;
+  }
+  .senior .week {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

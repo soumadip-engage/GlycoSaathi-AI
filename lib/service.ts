@@ -1,9 +1,31 @@
+import { notices } from "./family.mjs";
 import { z } from "zod";
 import { buildPushPayload } from "@block65/webcrypto-web-push";
 type Env = Record<string, any>;
 const dateTime = () =>
   new Date(Date.now() + 19800000).toISOString().slice(0, 16);
 const text = z.string().max(180);
+const photo = z
+  .string()
+  .max(24000)
+  .regex(/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/)
+  .or(z.literal(""))
+  .optional();
+const phone = z.string().regex(/^(?:\+?\d{7,15})?$/);
+const contact = z.object({
+  id: text,
+  name: text,
+  photo,
+  relation: text,
+  priority: text,
+  phone,
+  wa: phone.optional(),
+  email: text.optional(),
+  address: text.optional(),
+  available: text.optional(),
+  link: text.optional(),
+  topics: z.array(text),
+});
 const schema = z.object({
   profile: z
     .object({
@@ -23,6 +45,11 @@ const schema = z.object({
       type: text,
       city: text,
       anchor: text.optional(),
+      contacts: z.array(contact).max(16).optional(),
+      photo,
+      doctorPhone: phone.optional(),
+      easy: z.boolean().optional(),
+      sos: z.number().optional(),
     })
     .passthrough(),
   meds: z
@@ -35,6 +62,10 @@ const schema = z.object({
         count: z.number().int().min(0).max(1e7),
         status: text,
         start: text.optional(),
+        photo,
+        expiry: text.optional(),
+        barcode: text.optional(),
+        batch: text.optional(),
       }),
     )
     .max(90),
@@ -78,9 +109,10 @@ function json(data: any, status = 200) {
 }
 const fail = (error: string, status = 400) => json({ error }, status);
 const due = (m: any, p: any) => Math.floor(m.count / m.units) <= p.threshold;
-export function project(d: any, role: string) {
+export function project(d: any, role: string, member = "") {
   if (role === "Family")
     return {
+      alerts: notices(d, dateTime(), member),
       name: d.profile.name,
       confirmed: d.meds.filter(
         (m: any) => d.log[dateTime().slice(0, 10) + m.id] === "Taken",
@@ -169,7 +201,7 @@ export async function care(req: Request, env: Env, id: string) {
     const parsed = schema.safeParse(a.data);
     if (
       !parsed.success ||
-      JSON.stringify(a.data).length > 430000 ||
+      JSON.stringify(a.data).length > 1150000 ||
       !Number.isSafeInteger(a.revision)
     )
       return fail("Check fields or reduce the document size");
@@ -220,7 +252,7 @@ export async function care(req: Request, env: Env, id: string) {
           incoming.push({
             ...brief,
             revision: row.revision,
-            shared: project(JSON.parse(row.data), m.role),
+            shared: project(JSON.parse(row.data), m.role, m.id),
           });
       }
     }
@@ -386,7 +418,31 @@ export async function alerts(env: Env, send: typeof fetch = fetch) {
     const events = new Set<string>();
     for (const row of rows.results) {
       const d = JSON.parse(row.data);
+      const permitted =
+        id === row.owner
+          ? [{ id: null }]
+          : (
+              await db
+                .prepare(
+                  "SELECT id FROM connections WHERE role='Family' AND member=? AND owner=? AND expires>?",
+                )
+                .bind(id, row.owner, Date.now())
+                .all()
+            ).results;
+      for (const connection of permitted)
+        for (const item of notices(d, now, connection.id))
+          if (item.topic === "sos" || (time >= "09:00" && time < "20:00"))
+            events.add(
+              item.topic === "sos" ? "sos" + d.profile.sos : item.topic,
+            );
       for (const m of d.meds) {
+        if (
+          id === row.owner &&
+          Date.parse(now + "Z") - Date.parse(day + "T" + m.time + "Z") ===
+            1800000 &&
+          !d.log[day + m.id]
+        )
+          events.add("followup" + time);
         if (id === row.owner && m.time === time && !d.log[day + m.id])
           events.add("dose" + time);
         if (due(m, d.profile) && !m.status && time >= "09:00" && time < "20:00")

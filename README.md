@@ -56,3 +56,11 @@ See [Research and assumptions](RESEARCH.md) for sources, estimates and validatio
 ## Language and offline scope
 
 English, Bengali and Hindi are available for navigation, core actions and the voice shortcuts. Some guidance, recipe names, source material and forms remain in English. The local server and SQLite work without internet once dependencies are installed. The hosted edition retries edits while the page is open. It does not store a persistent offline medical record on the device.
+
+## V3 • Patient and family care
+
+Open Profile for a fictional photo, address, medical history, allergies, care team and emergency card. Use Senior mode on Overview for larger controls, spoken reminders, voice navigation and direct calling. Voice capabilities depend on browser support. No automatic emergency dispatch occurs.
+
+In Care circle, add up to 16 contacts. A phone contact does not grant diary access. Pair an account first, select it on the contact and choose which extra alerts to share. Revoking account access and removing the phone contact are separate actions. Help requests are visible for one hour in connected diaries and do not guarantee a response. A clinic review prompt uses only the range entered on the profile. Appointment notices cover the next two days, expiry warnings cover 30 days, and dose follow-ups appear after 30 minutes. Repeated unconfirmed doses refer to two or more today. All times are IST.
+
+Scan medicine accepts a camera image or file. Review the printed text and manually verify every schedule. ZXing reads compatible barcodes and looks up matches in the current diary. No external product database, authenticity verification or automatic prescribing. Simple GS1 codes with leading 01 followed by 17 can prefill a date for review. Stock tracks one batch per schedule. Use a separate entry if batches differ and do not use this demo for actual care.

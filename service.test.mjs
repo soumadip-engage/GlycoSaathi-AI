@@ -157,3 +157,69 @@ test("Delivery off by default, opt-in and idempotent with a mock provider", asyn
   assert.equal(await alerts(env, mock), 1);
   assert.equal(await alerts(env, mock), 0);
 });
+
+import {
+  directory,
+  unpack,
+  labelFields,
+  calendarAge,
+  notices,
+  expiration,
+} from "./lib/family.mjs";
+test("Pack text, date handling and GS1 lookup", () => {
+  assert.equal(calendarAge("1950-05-03", "2026-05-02"), 75);
+  assert.deepEqual(unpack("(01)01234567890128(17)281231"), {
+    barcode: "01234567890128",
+    expiry: "2028-12-31",
+  });
+  assert.equal(unpack("010123456789012817280231").expiry, "");
+  assert.deepEqual(labelFields("Sample 500 mg\nBatch: XY72\nEXP 11/28"), {
+    name: "Sample 500 mg",
+    batch: "XY72",
+    expiry: "11/28",
+  });
+  assert.match(expiration({ expiry: "2026-01-01" }, "2026-02-01"), /Expired/);
+});
+test("Priority, consent-scoped alerts and persisted family contacts", async () => {
+  const { call } = setup(),
+    data = seed();
+  const { code } = await call("child", { action: "code" });
+  await call("p", {
+    code,
+    label: "Test",
+    days: 1,
+    role: "Family",
+    action: "grant",
+  });
+  data.profile.contacts = [
+    {
+      id: "1",
+      name: "Contact",
+      relation: "Neighbour",
+      priority: "Nearby",
+      phone: "",
+      topics: [],
+    },
+    {
+      id: "2",
+      name: "Child",
+      relation: "Son",
+      phone: "",
+      priority: "Primary",
+      link: code,
+      topics: ["sos", "expiry"],
+    },
+  ];
+  data.profile.sos = Date.now();
+  data.meds[0].expiry = day(15);
+  assert.equal(directory(data.profile)[0].relation, "Son");
+  assert.equal(notices(data, now(), "unknown").length, 0);
+  await call("p", { data, revision: 0 });
+  const incoming = (await call("child", { action: "team" })).incoming[0].shared;
+  assert.deepEqual(
+    incoming.alerts.map((a) => a.topic),
+    ["sos", "expiry"],
+  );
+  assert(!JSON.stringify(incoming).includes("Neighbour"));
+  assert.equal((await call("p")).data.profile.contacts.length, 2);
+});

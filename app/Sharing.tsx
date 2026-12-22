@@ -176,9 +176,9 @@ export function Team({ tell, mode, scope }: any) {
       <section>
         <h2>Background alerts</h2>
         <p>
-          Opt-in dose reminders and daily low-stock alerts. Family members
-          receive refill alerts only for shared diaries. The delivery service
-          must be running.
+          Opt-in dose reminders and daily low-stock alerts. Family members see
+          refill alerts and any extra alerts explicitly shared with their
+          account. The delivery service must be running.
         </p>
         {["push", "sms", "whatsapp"].map((key) => (
           <div className="item" key={key}>
@@ -332,6 +332,11 @@ export function Team({ tell, mode, scope }: any) {
           <small>Shared until {new Date(expires).toLocaleDateString()}</small>
           {role === "Family" ? (
             <>
+              {d.alerts?.map((v: any) => (
+                <div key={v.topic} className="warning">
+                  {v.message}
+                </div>
+              ))}
               <p>
                 {d.confirmed}/{d.total} confirmed today
               </p>
