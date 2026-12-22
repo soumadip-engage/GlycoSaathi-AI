@@ -1,3 +1,4 @@
+import { extname } from "node:path";
 import "./build.mjs";
 import { createServer } from "node:http";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -5,11 +6,16 @@ import { randomUUID } from "node:crypto";
 import { care, alerts } from "./lib/service.ts";
 import { analyze } from "./lib/ai.ts";
 import { database, account } from "./local.mjs";
-mkdirSync("data", { recursive: true });
-const env = { ...process.env, LOCAL: true, DB: database("data/diary.sqlite") };
+const testing = !!process.env.NODE_TEST_CONTEXT;
+if (!testing) mkdirSync("data", { recursive: true });
+const env = {
+  ...process.env,
+  LOCAL: true,
+  DB: testing ? database() : database("data/diary.sqlite"),
+};
 const sessions = new Map(),
   tries = [];
-if (env.ENABLE_ALERTS === "yes")
+if (!testing && env.ENABLE_ALERTS === "yes")
   setInterval(
     () => alerts(env).catch(() => console.error("Check alert configuration")),
     30000,
@@ -26,7 +32,7 @@ const mime = {
   ".json": "application/json",
   ".webmanifest": "application/manifest+json",
 };
-createServer(async (req, res) => {
+export async function handler(req, res) {
   const send = (code, data) => {
     res.writeHead(code, {
       "content-type": "application/json",
@@ -111,6 +117,8 @@ createServer(async (req, res) => {
   } catch (e) {
     send(e.code === "ENOENT" ? 404 : 400, { error: "Request failed" });
   }
-}).listen(port, "127.0.0.1", () =>
-  console.log("GlycoSaathi running at http://" + host),
-);
+}
+if (!testing)
+  createServer(handler).listen(port, "127.0.0.1", () =>
+    console.log("GlycoSaathi running at http://" + host),
+  );
