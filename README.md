@@ -52,3 +52,7 @@ Copy .env.example to .env only if configuring providers. Keep credentials server
 The GitHub package is a loopback demo. Keep the terminal running. Do not deploy it as a static site or expose the local server to the internet. Real patient use would require clinical validation, identity and professional verification, recovery flows, an audited production database, secure backups, retention and consent policies, accessibility testing and reliable delivery infrastructure. Treat the local database, QR display, exports and printouts as sensitive. Only synthetic test records belong here.
 
 See [Research and assumptions](RESEARCH.md) for sources, estimates and validation scope.
+
+## Language and offline scope
+
+English, Bengali and Hindi are available for navigation, core actions and the voice shortcuts. Some guidance, recipe names, source material and forms remain in English. The local server and SQLite work without internet once dependencies are installed. The hosted edition retries edits while the page is open. It does not store a persistent offline medical record on the device.
