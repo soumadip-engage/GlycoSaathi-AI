@@ -1,11 +1,14 @@
 import './build.mjs'
 import {createServer} from 'node:http'
 import {readFileSync, mkdirSync} from 'node:fs'
-import {DatabaseSync} from 'node:sqlite'
-import {extname} from 'node:path'
+import {randomUUID} from 'node:crypto'
+import {care,alerts} from './lib/service.ts'
+import {analyze} from './lib/ai.ts'
+import {database,account} from './local.mjs'
 mkdirSync('data',{recursive:true})
-const sqlite=new DatabaseSync('data/diary.sqlite')
-sqlite.exec('CREATE TABLE IF NOT EXISTS care(owner TEXT PRIMARY KEY,revision INTEGER NOT NULL,data TEXT NOT NULL)')
+const env={...process.env,LOCAL:true,DB:database('data/diary.sqlite')}
+const sessions=new Map(),tries=[]
+if(env.ENABLE_ALERTS==='yes')setInterval(()=>alerts(env).catch(()=>console.error('Check alert configuration')),30000)
 const port=8787,host='127.0.0.1:'+port
 const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.webp':'image/webp','.gz':'application/octet-stream','.json':'application/json','.webmanifest':'application/manifest+json'}
 createServer(async(req,res)=>{
@@ -18,14 +21,31 @@ createServer(async(req,res)=>{
  req.setEncoding('utf8')
  for await(const chunk of req){raw+=chunk;if(raw.length>4400000)return send(413,{})}
  if(req.method==='POST'&&req.headers['x-glyco']!=='1')return send(403,{})
- if(path!=='/api/care')return send(404,{})
- const user='demo'
- const row=sqlite.prepare('SELECT * FROM care WHERE owner=?').get(user)
- if(req.method==='GET')return send(200,{revision:row?.revision||0,data:row?JSON.parse(row.data):null})
- const {revision,data}=JSON.parse(raw)
- if(!data?.profile||revision!==(row?.revision||0))return send(409,{})
- sqlite.prepare('INSERT OR REPLACE INTO care VALUES(?,?,?)').run(user,revision+1,JSON.stringify(data))
- return send(200,{revision:revision+1})
+ const token=(req.headers.cookie||'').match(/(?:^|; )glyco=([a-f0-9-]+)/)?.[1]
+ const session=sessions.get(token)
+ if(path==='/api/auth'&&req.method==='POST'){
+  const a=JSON.parse(raw)
+  if(a.operation==='logout'){
+   sessions.delete(token)
+   res.setHeader('Set-Cookie','glyco=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+   return send(200,{ok:true})
+  }
+  while(tries.length&&tries[0]<Date.now()-60000)tries.shift()
+  if(tries.length>=12)return send(429,{error:'Wait one minute and try again'})
+  tries.push(Date.now())
+  const id=account(env.DB,a)
+  if(!id)return send(400,{error:'Check your credentials or choose an unused username'})
+  const key=randomUUID()
+  sessions.set(key,{id,expires:Date.now()+8*3600000})
+  res.setHeader('Set-Cookie','glyco='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800')
+  return send(200,{ok:true})
+ }
+ if(!session||session.expires<Date.now())return send(401,{local:true})
+ const request=new Request('http://'+host+path,{method:req.method,headers:{'x-glyco':'1'},body:raw||undefined})
+ const handler=path==='/api/care'?care:path==='/api/scan'?analyze:null
+ if(!handler)return send(404,{})
+ const result=await handler(request,env,session.id)
+ return send(result.status,await result.json().catch(()=>({})))
  }
  const file=path==='/'?'/index.html':path
  if(!/^\/[\w.-]+(?:\/[\w.-]+)*$/.test(file)||file.includes('..')||!mime[extname(file)])return send(404,{})
